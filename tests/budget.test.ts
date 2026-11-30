@@ -139,6 +139,10 @@ import {
   type RestorePreview,
   CURRENT_SCHEMA_VERSION,
   CURRENT_BACKUP_FORMAT_VERSION,
+  getMonthlyPlan,
+  type MonthlyPlan,
+  type AllocationItem,
+  type AllocationFundingStatus,
 } from "../src/model.ts";
 import {
   useBudget,
@@ -20169,6 +20173,543 @@ test("Test 6D.2.5 — Accessibility hardening: reduced-motion tokens, live regio
   assert.ok(toastVue.includes('role="status"'), "Contains role status");
   assert.ok(toastVue.includes('toast-region'), "Contains persistent toast-region wrapper");
 });
+
+/* ==========================================================================
+   Phase 2B: getMonthlyPlan Selector & Financial Aggregation Regression Suite
+   ========================================================================== */
+
+test("Test 2B.1 — Baseline current month: zero double counting across bills, budgets, and pots", () => {
+  const simulatedToday = "2026-10-15";
+  const state: State = blank();
+  state.opening = 500000; // $5,000.00
+  state.payday = "2026-10-25";
+  state.accounts = [
+    {
+      id: "acc-checking",
+      name: "Primary Checking",
+      type: "checking",
+      opening: 500000,
+      balance: 500000,
+      includeInSafeToSpend: true,
+      createdAt: "2026-10-01",
+      updatedAt: "2026-10-01",
+    },
+  ];
+
+  // Bill 1: Paid rent
+  state.bills.push({
+    id: "b-rent",
+    name: "Rent",
+    amount: 120000,
+    day: 1,
+    trackingStartDate: "2026-10-01",
+  });
+  // Record paid rent transaction
+  state.transactions.push({
+    id: "tx-rent-paid",
+    name: "Rent Payment",
+    amount: -120000,
+    category: "Bills",
+    date: "2026-10-01",
+    billId: "b-rent",
+    billDueDate: "2026-10-01",
+    status: "posted",
+    accountId: "acc-checking",
+  });
+
+  // Bill 2: Unpaid electric due before payday
+  state.bills.push({
+    id: "b-electric",
+    name: "Electric",
+    amount: 15000,
+    day: 18,
+    trackingStartDate: "2026-10-01",
+  });
+
+  // Budgets
+  state.budgets.push({
+    id: "bg-groceries",
+    category: "Groceries",
+    limit: 60000,
+    color: "#277c78",
+  });
+  state.transactions.push({
+    id: "tx-groceries-1",
+    name: "Trader Joe's",
+    amount: -20000,
+    category: "Groceries",
+    date: "2026-10-10",
+    status: "posted",
+    accountId: "acc-checking",
+  });
+
+  state.budgets.push({
+    id: "bg-dining",
+    category: "Dining",
+    limit: 30000,
+    color: "#cab361",
+  });
+  state.transactions.push({
+    id: "tx-dining-1",
+    name: "Chipotle",
+    amount: -5000,
+    category: "Dining",
+    date: "2026-10-12",
+    status: "posted",
+    accountId: "acc-checking",
+  });
+
+  // Savings Pot
+  state.pots.push({
+    id: "pot-emergency",
+    name: "Emergency Fund",
+    saved: 100000, // $1,000.00
+    target: 500000, // $5,000.00
+    color: "#3f82b2",
+  });
+
+  const plan = getMonthlyPlan(state, "2026-10", simulatedToday);
+
+  assert.equal(plan.month, "2026-10");
+  assert.equal(plan.isCurrentMonth, true);
+  assert.equal(plan.isFutureMonth, false);
+  assert.equal(plan.isHistoricalMonth, false);
+
+  // Authoritative Safe to Spend:
+  // Cash = $5,000 - $1,200 (rent) - $200 (groceries) - $50 (dining) = $3,550.00.
+  // Obligations reserved: Pot ($1,000) + Electric Bill ($150) + Unspent Groceries ($400) + Unspent Dining ($250) = $1,800.00.
+  // Safe = $3,550 - $1,800 = $1,750.00.
+  assert.equal(plan.currentSafeToSpend, 175000, "Safe to spend must equal $1,750.00");
+  assert.equal(plan.currentShortfall, 0, "Zero shortfall");
+
+  // Monthly Commitments Aggregates (Pots EXCLUDED!)
+  assert.equal(
+    plan.totalMonthlyIntended,
+    120000 + 15000 + 60000 + 30000, // $2,250.00
+    "Total monthly intended is sum of bills and budgets targets only",
+  );
+  assert.equal(
+    plan.totalMonthlyAllocated,
+    120000 + 15000 + 60000 + 30000, // $2,250.00
+    "Total monthly allocated equals full funding when cash permits",
+  );
+  assert.equal(
+    plan.totalMonthlySpent,
+    120000 + 20000 + 5000, // $1,450.00
+    "Total monthly spent equals actual outflows ($1,450.00)",
+  );
+  assert.equal(
+    plan.totalMonthlyAvailable,
+    0 + 15000 + 40000 + 25000, // $800.00
+    "Total monthly available is remaining unspent allocated cash",
+  );
+
+  // Savings Isolation: Pots are NOT in monthly totals!
+  assert.equal(plan.totalCumulativeSaved, 100000, "Cumulative savings reflects pot balance");
+  assert.equal(plan.totalSavingsTarget, 500000, "Savings target reflects pot goal");
+  assert.equal(plan.potsCount, 1);
+
+  // Verify Deduplication Invariant: billsSummary.spentTotal + livingSummary.spentTotal === totalMonthlySpent === getMonthlyExpenses
+  assert.equal(plan.billsSummary.spentTotal, 120000);
+  assert.equal(plan.livingSummary.spentTotal, 25000);
+  assert.equal(
+    plan.billsSummary.spentTotal! + plan.livingSummary.spentTotal!,
+    plan.totalMonthlySpent,
+  );
+  assert.equal(
+    plan.totalMonthlySpent,
+    getMonthlyExpenses(state, "2026-10"),
+    "Deduplicated spending matches getMonthlyExpenses exactly",
+  );
+});
+
+test("Test 2B.2 — Partially funded bill obligation", () => {
+  const simulatedToday = "2026-10-15";
+  const state: State = blank();
+  state.opening = 500000;
+  state.payday = "2026-10-25";
+
+  // Bill of $200.00 with partial payment of $60.00
+  state.bills.push({
+    id: "b-water",
+    name: "City Water",
+    amount: 20000,
+    day: 18,
+    trackingStartDate: "2026-10-01",
+  });
+  state.transactions.push({
+    id: "tx-water-partial",
+    name: "City Water Partial",
+    amount: -6000,
+    category: "Bills",
+    date: "2026-10-10",
+    billId: "b-water",
+    billDueDate: "2026-10-18",
+    status: "posted",
+  });
+
+  const plan = getMonthlyPlan(state, "2026-10", simulatedToday);
+  const waterItem = plan.bills.find((b) => b.id === "plan-bill-b-water");
+  assert.ok(waterItem);
+  assert.equal(waterItem.intendedAmount, 20000);
+  assert.equal(waterItem.spentAmount, 6000);
+  assert.equal(waterItem.allocatedAmount, 20000, "Allocated is paid ($60) + remaining reserve ($140)");
+  assert.equal(waterItem.fundedRemaining, 14000, "Remaining funded reserve is $140.00");
+  assert.equal(waterItem.isPartiallyPaid, true);
+  assert.equal(waterItem.isPaid, false);
+});
+
+test("Test 2B.3 — Paid bill cleanly releases reservation with zero double-counting", () => {
+  const simulatedToday = "2026-10-15";
+  const state: State = blank();
+  state.opening = 500000;
+  state.payday = "2026-10-25";
+
+  state.bills.push({
+    id: "b-internet",
+    name: "Fiber Internet",
+    amount: 8000,
+    day: 18,
+    trackingStartDate: "2026-10-01",
+  });
+
+  // Pre-payment state
+  let plan = getMonthlyPlan(state, "2026-10", simulatedToday);
+  let internet = plan.bills.find((b) => b.id === "plan-bill-b-internet")!;
+  assert.equal(internet.isPaid, false);
+  assert.equal(internet.spentAmount, 0);
+  assert.equal(internet.fundedRemaining, 8000);
+  assert.equal(internet.fundingStatus, "funded");
+
+  // Post payment
+  recordBillPayment(state, "b-internet", {
+    dueDate: "2026-10-18",
+    amount: 8000,
+    date: "2026-10-15",
+    status: "posted",
+  });
+
+  plan = getMonthlyPlan(state, "2026-10", simulatedToday);
+  internet = plan.bills.find((b) => b.id === "plan-bill-b-internet")!;
+  assert.equal(internet.isPaid, true);
+  assert.equal(internet.spentAmount, 8000);
+  assert.equal(internet.fundedRemaining, 0, "No remaining reservation hold after full payment");
+  assert.equal(internet.fundingStatus, "paid");
+});
+
+test("Test 2B.4 — Overspent category budget and unbudgeted expense leakage", () => {
+  const simulatedToday = "2026-10-15";
+  const state: State = blank();
+  state.opening = 500000;
+  state.payday = "2026-10-25";
+
+  // Dining budget with $100.00 limit
+  state.budgets.push({
+    id: "bg-dining",
+    category: "Dining",
+    limit: 10000,
+    color: "#cab361",
+  });
+  // Spending of $160.00 (overspent by $60.00)
+  state.transactions.push({
+    id: "tx-dining-over",
+    name: "Steakhouse",
+    amount: -16000,
+    category: "Dining",
+    date: "2026-10-12",
+    status: "posted",
+  });
+
+  // Unbudgeted spending: $45.00 on "Books"
+  state.transactions.push({
+    id: "tx-books",
+    name: "Bookstore",
+    amount: -4500,
+    category: "Books",
+    date: "2026-10-14",
+    status: "posted",
+  });
+
+  const plan = getMonthlyPlan(state, "2026-10", simulatedToday);
+  const dining = plan.livingExpenses.find((l) => l.category === "Dining")!;
+  assert.equal(dining.isOverspent, true);
+  assert.equal(dining.overspentAmount, 6000, "Overspent by $60.00");
+  assert.equal(dining.remainingMonthlyBudget, -6000, "Remaining monthly budget is -$60.00");
+  assert.equal(dining.fundingStatus, "overspent");
+
+  // Unbudgeted spending item automatically surfaced
+  const books = plan.livingExpenses.find((l) => l.category === "Books")!;
+  assert.ok(books, "Unbudgeted category is surfaced in living expenses");
+  assert.equal(books.intendedAmount, 0);
+  assert.equal(books.spentAmount, 4500);
+  assert.equal(books.isOverspent, true);
+  assert.equal(books.fundingStatus, "overspent");
+
+  // Deduplication check
+  assert.equal(
+    plan.totalMonthlySpent,
+    16000 + 4500,
+    "Total monthly spent accounts for both overspent and unbudgeted spending",
+  );
+});
+
+test("Test 2B.5 — Savings pot deposits and withdrawals do not pollute monthly spending totals", () => {
+  const simulatedToday = "2026-10-15";
+  const state: State = blank();
+  state.opening = 500000;
+  state.payday = "2026-10-25";
+
+  state.pots.push({
+    id: "pot-vacation",
+    name: "Vacation",
+    saved: 30000, // $300.00
+    target: 100000, // $1,000.00
+    color: "#277c78",
+  });
+
+  const planBefore = getMonthlyPlan(state, "2026-10", simulatedToday);
+  assert.equal(planBefore.totalMonthlySpent, 0, "Zero monthly spent initially");
+  assert.equal(planBefore.totalCumulativeSaved, 30000);
+
+  // Deposit $200 into pot
+  state.pots[0]!.saved += 20000;
+  const planAfterDeposit = getMonthlyPlan(state, "2026-10", simulatedToday);
+  assert.equal(planAfterDeposit.totalCumulativeSaved, 50000, "Cumulative savings is $500.00");
+  assert.equal(planAfterDeposit.totalMonthlySpent, 0, "Pot deposit is NOT monthly spending");
+  assert.equal(planAfterDeposit.totalMonthlyAllocated, 0, "Pot deposit is NOT added to monthly allocation");
+
+  // Safe to Spend is properly reduced by the pot deposit
+  assert.equal(
+    planAfterDeposit.currentSafeToSpend,
+    planBefore.currentSafeToSpend - 20000,
+    "Safe to Spend reserves pot deposit cleanly",
+  );
+});
+
+test("Test 2B.6 — Credit card purchases vs credit card bill payments: no double counting", () => {
+  const simulatedToday = "2026-10-15";
+  const state: State = blank();
+  state.opening = 500000;
+  state.payday = "2026-10-25";
+  state.accounts = [
+    {
+      id: "acc-checking",
+      name: "Checking",
+      type: "checking",
+      opening: 500000,
+      balance: 500000,
+      includeInSafeToSpend: true,
+      createdAt: "2026-10-01",
+      updatedAt: "2026-10-01",
+    },
+    {
+      id: "acc-credit",
+      name: "Visa Card",
+      type: "credit",
+      opening: 0,
+      balance: 0,
+      includeInSafeToSpend: false,
+      createdAt: "2026-10-01",
+      updatedAt: "2026-10-01",
+    },
+  ];
+
+  state.budgets.push({
+    id: "bg-clothing",
+    category: "Clothing",
+    limit: 20000,
+    color: "#826cb0",
+  });
+
+  // 1. Make purchase on credit card: $80.00
+  state.transactions.push({
+    id: "tx-cc-purchase",
+    name: "Uniqlo",
+    amount: -8000,
+    category: "Clothing",
+    date: "2026-10-10",
+    status: "posted",
+    accountId: "acc-credit",
+    kind: "standard",
+  });
+
+  let plan = getMonthlyPlan(state, "2026-10", simulatedToday);
+  assert.equal(plan.totalMonthlySpent, 8000, "Purchase on credit card is counted as $80.00 expense");
+
+  // 2. Pay credit card bill from checking: $80.00 (kind: 'payment')
+  state.transactions.push({
+    id: "tx-cc-pay",
+    name: "Payment to Visa",
+    amount: -8000,
+    category: "Payment",
+    date: "2026-10-14",
+    status: "posted",
+    accountId: "acc-checking",
+    targetAccountId: "acc-credit",
+    kind: "payment",
+  });
+
+  plan = getMonthlyPlan(state, "2026-10", simulatedToday);
+  assert.equal(
+    plan.totalMonthlySpent,
+    8000,
+    "Credit card bill payment (kind: payment) must NOT be counted as duplicate monthly expense!",
+  );
+});
+
+test("Test 2B.7 — Account transfers (kind: transfer) do not inflate monthly plan spending", () => {
+  const simulatedToday = "2026-10-15";
+  const state: State = blank();
+  state.opening = 500000;
+  state.payday = "2026-10-25";
+
+  // Transfer from checking to savings: $500.00
+  state.transactions.push({
+    id: "tx-transfer",
+    name: "Transfer to Savings",
+    amount: -50000,
+    category: "Transfer",
+    date: "2026-10-12",
+    status: "posted",
+    kind: "transfer",
+  });
+
+  const plan = getMonthlyPlan(state, "2026-10", simulatedToday);
+  assert.equal(plan.totalMonthlySpent, 0, "Transfers must never be counted as monthly plan spending");
+});
+
+test("Test 2B.8 — Future-month pre-funding: protected rent vs unfunded future commitments", () => {
+  const simulatedToday = "2026-10-15";
+  const state: State = blank();
+  state.opening = 500000;
+  state.payday = "2026-10-25";
+  state.followingPayday = "2026-11-10";
+
+  // November 1st Rent: marked protected
+  state.bills.push({
+    id: "b-rent",
+    name: "November Rent",
+    amount: 120000,
+    day: 1,
+    protected: true,
+    trackingStartDate: "2026-10-01",
+  });
+
+  // November 18th Internet: not protected (will be paid from November 10 paycheck)
+  state.bills.push({
+    id: "b-internet",
+    name: "Internet",
+    amount: 8000,
+    day: 18,
+    protected: false,
+    trackingStartDate: "2026-10-01",
+  });
+
+  state.budgets.push({
+    id: "bg-groceries",
+    category: "Groceries",
+    limit: 60000,
+    color: "#277c78",
+  });
+
+  // View November 2026 (Month M+1)
+  const planNov = getMonthlyPlan(state, "2026-11", simulatedToday);
+  assert.equal(planNov.month, "2026-11");
+  assert.equal(planNov.isCurrentMonth, false);
+  assert.equal(planNov.isFutureMonth, true);
+  assert.equal(planNov.isHistoricalMonth, false);
+
+  const rentItem = planNov.bills.find((b) => b.id === "plan-bill-b-rent")!;
+  assert.equal(rentItem.isPreFunded, true, "Protected rent in M+1 is pre-funded");
+  assert.equal(rentItem.allocatedAmount, 120000);
+  assert.equal(rentItem.fundingStatus, "funded");
+
+  const internetItem = planNov.bills.find((b) => b.id === "plan-bill-b-internet")!;
+  assert.equal(internetItem.isPreFunded, false, "Unprotected bill in M+1 is unfunded");
+  assert.equal(internetItem.allocatedAmount, 0);
+  assert.equal(internetItem.fundingStatus, "unfunded");
+
+  // Future budget limits have undefined allocated amount (zero-schema does not support future budget allocations)
+  const groceriesItem = planNov.livingExpenses.find((l) => l.category === "Groceries")!;
+  assert.equal(groceriesItem.allocatedAmount, undefined);
+  assert.equal(groceriesItem.fundingStatus, "unfunded");
+
+  // Safe to Spend in the plan is the authoritative current Safe to Spend
+  assert.ok(planNov.currentSafeToSpend > 0);
+});
+
+test("Test 2B.9 — Historical month selection: distinguishes historical activity without fabricated allocation snapshots", () => {
+  const simulatedToday = "2026-11-15";
+  const state: State = blank();
+  state.opening = 500000;
+  state.payday = "2026-11-25";
+
+  state.budgets.push({
+    id: "bg-dining",
+    category: "Dining",
+    limit: 30000,
+    color: "#cab361",
+  });
+
+  // Historical October transaction
+  state.transactions.push({
+    id: "tx-oct-dining",
+    name: "Oct Dining",
+    amount: -18000,
+    category: "Dining",
+    date: "2026-10-20",
+    status: "posted",
+  });
+
+  const planOct = getMonthlyPlan(state, "2026-10", simulatedToday);
+  assert.equal(planOct.month, "2026-10");
+  assert.equal(planOct.isCurrentMonth, false);
+  assert.equal(planOct.isFutureMonth, false);
+  assert.equal(planOct.isHistoricalMonth, true);
+  assert.equal(planOct.historicalAllocationSnapshotsSupported, false);
+
+  const dining = planOct.livingExpenses.find((l) => l.category === "Dining")!;
+  assert.equal(dining.spentAmount, 18000, "Historical spending is accurately computed from ledger");
+  assert.equal(dining.allocatedAmount, undefined, "Historical allocation is undefined (no fabricated snapshots)");
+  assert.equal(dining.fundingStatus, "unavailable");
+});
+
+test("Test 2B.10 — Insufficient cash and shortfall handling", () => {
+  const simulatedToday = "2026-10-15";
+  const state: State = blank();
+  state.opening = 50000; // Only $500.00 cash
+  state.payday = "2026-10-25";
+  state.accounts = [
+    {
+      id: "acc-checking",
+      name: "Checking",
+      type: "checking",
+      opening: 50000,
+      balance: 50000,
+      includeInSafeToSpend: true,
+      createdAt: "2026-10-01",
+      updatedAt: "2026-10-01",
+    },
+  ];
+
+  // Bill of $1,000.00 due before payday
+  state.bills.push({
+    id: "b-rent",
+    name: "Rent",
+    amount: 100000,
+    day: 18,
+    trackingStartDate: "2026-10-01",
+  });
+
+  const plan = getMonthlyPlan(state, "2026-10", simulatedToday);
+  assert.equal(plan.currentSafeToSpend, 0, "Safe to spend is 0 when in shortfall");
+  assert.equal(plan.currentShortfall, 50000, "Shortfall is $500.00 ($1,000 obligation - $500 cash)");
+
+  const rent = plan.bills.find((b) => b.id === "plan-bill-b-rent")!;
+  // When there is a shortfall, obligations are marked partial
+  assert.equal(rent.fundingStatus, "partial", "Obligation marked partial during cash shortfall");
+});
+
 
 
 

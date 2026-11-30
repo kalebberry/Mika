@@ -6928,4 +6928,427 @@ export function getBackupReminderStatus(
   };
 }
 
+/* ==========================================================================
+   Phase 2B: Unified Monthly Plan & Allocation Selector Engine
+   Pure, deterministic derived selector without secondary calculation engines
+   ========================================================================== */
+
+export type AllocationType = "bill" | "budget" | "pot";
+
+export type AllocationFundingStatus =
+  | "funded"
+  | "partial"
+  | "unfunded"
+  | "paid"
+  | "overspent"
+  | "unavailable";
+
+export interface AllocationItem {
+  id: string;
+  name: string;
+  type: AllocationType;
+  category?: string;
+  color: string;
+  intendedAmount?: number;
+  allocatedAmount?: number;
+  spentAmount?: number;
+  fundedRemaining?: number;
+  remainingMonthlyBudget?: number;
+  cumulativeSaved?: number;
+  cumulativeTarget?: number;
+  fundingStatus: AllocationFundingStatus;
+  dueDate?: string;
+  isPaid?: boolean;
+  isPartiallyPaid?: boolean;
+  isPreFunded?: boolean;
+  isOverspent?: boolean;
+  overspentAmount?: number;
+}
+
+export interface MonthlyPlanGroupSummary {
+  intendedTotal?: number;
+  allocatedTotal?: number;
+  spentTotal?: number;
+  availableTotal?: number;
+}
+
+export interface MonthlyPlan {
+  month: string;
+  isCurrentMonth: boolean;
+  isFutureMonth: boolean;
+  isHistoricalMonth: boolean;
+  currentSafeToSpend: number;
+  currentShortfall: number;
+  totalMonthlyIntended: number;
+  totalMonthlyAllocated: number;
+  totalMonthlySpent: number;
+  totalMonthlyAvailable: number;
+  billsSummary: MonthlyPlanGroupSummary;
+  livingSummary: MonthlyPlanGroupSummary;
+  totalCumulativeSaved: number;
+  totalSavingsTarget: number;
+  potsCount: number;
+  bills: AllocationItem[];
+  livingExpenses: AllocationItem[];
+  savings: AllocationItem[];
+  historicalAllocationSnapshotsSupported: false;
+  perMonthVariableBudgetLimitsSupported: false;
+  monthlyPotContributionTargetsSupported: false;
+}
+
+export function getMonthlyPlan(
+  s: State,
+  month?: string,
+  now = today(),
+): MonthlyPlan {
+  const validNow = isValidDateString(now) ? now : today();
+  const currentMonth = validNow.slice(0, 7);
+
+  const targetMonth =
+    typeof month === "string" && /^\d{4}-\d{2}$/.test(month)
+      ? month
+      : currentMonth;
+
+  const isCurrentMonth = targetMonth === currentMonth;
+  const isFutureMonth = targetMonth > currentMonth;
+  const isHistoricalMonth = targetMonth < currentMonth;
+
+  // Authoritative baseline calculations from core financial engine
+  const t = totals(s, validNow);
+  const currentSafeToSpend = t.safe;
+  const currentShortfall = t.shortfall;
+  const reserveBreakdown = reserveBillsBreakdown(s, validNow);
+
+  const [yStr, mStr] = targetMonth.split("-");
+  const targetYear = Number(yStr) || 2026;
+  const targetMonthNum = Number(mStr) || 1;
+
+  // 1. Fixed Bills & Commitments
+  const bills: AllocationItem[] = [];
+  for (const b of s.bills || []) {
+    const dueDate = getBillDueDate(b, targetYear, targetMonthNum);
+    // If tracking hasn't started yet for this historical month, skip
+    if (b.trackingStartDate && b.trackingStartDate > dueDate) {
+      continue;
+    }
+
+    const occStatus = getBillOccurrenceStatus(s, b, dueDate);
+    const intendedAmount = b.amount;
+    const spentAmount = occStatus.paidAmount;
+    const isPaid =
+      occStatus.status === "paid" ||
+      occStatus.status === "overpaid" ||
+      occStatus.isSettled;
+    const isPartiallyPaid = occStatus.status === "partially_paid";
+
+    let allocatedAmount = 0;
+    let fundedRemaining = 0;
+    let fundingStatus: AllocationFundingStatus = "unfunded";
+    let isPreFunded = false;
+
+    if (isCurrentMonth) {
+      if (isPaid) {
+        allocatedAmount = b.amount;
+        fundedRemaining = 0;
+        fundingStatus = "paid";
+      } else {
+        const detail = reserveBreakdown.details.find(
+          (d) => d.bill.id === b.id && d.dueDate === dueDate,
+        );
+        const reserved = detail ? detail.amount : 0;
+        allocatedAmount = occStatus.paidAmount + reserved;
+        fundedRemaining = reserved;
+
+        if (allocatedAmount >= b.amount && currentShortfall === 0) {
+          fundingStatus = "funded";
+        } else if (allocatedAmount > 0) {
+          fundingStatus = "partial";
+        } else {
+          fundingStatus = "unfunded";
+        }
+      }
+    } else if (isFutureMonth) {
+      // Future month obligations are only funded if genuinely protected in current cash
+      const detail = reserveBreakdown.details.find(
+        (d) =>
+          d.bill.id === b.id &&
+          d.dueDate === dueDate &&
+          d.cycle === "following_protected",
+      );
+
+      if (detail && detail.amount > 0) {
+        allocatedAmount = detail.amount;
+        fundedRemaining = detail.amount;
+        fundingStatus = currentShortfall === 0 ? "funded" : "partial";
+        isPreFunded = true;
+      } else {
+        allocatedAmount = 0;
+        fundedRemaining = 0;
+        fundingStatus = "unfunded";
+        isPreFunded = false;
+      }
+    } else {
+      // Historical month
+      allocatedAmount = occStatus.paidAmount;
+      fundedRemaining = 0;
+      fundingStatus = isPaid
+        ? "paid"
+        : isPartiallyPaid
+          ? "partial"
+          : "unfunded";
+    }
+
+    bills.push({
+      id: `plan-bill-${b.id}`,
+      name: b.name,
+      type: "bill",
+      category: "Bills",
+      color: "#cab361",
+      intendedAmount,
+      allocatedAmount,
+      spentAmount,
+      fundedRemaining,
+      fundingStatus,
+      dueDate,
+      isPaid,
+      isPartiallyPaid,
+      isPreFunded,
+    });
+  }
+
+  // Sort bills by due date ascending
+  bills.sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""));
+
+  // 2. Living Expenses (Category Budgets)
+  const livingExpenses: AllocationItem[] = [];
+  const handledCategories = new Set<string>();
+
+  // Helper to calculate net spending for a category excluding bill payments
+  const getCategoryNetSpent = (cat: string) => {
+    const txs = (s.transactions || []).filter(
+      (tx) =>
+        isLedgerStatus(tx.status) &&
+        tx.category.toLowerCase() === cat.toLowerCase() &&
+        tx.date.startsWith(targetMonth) &&
+        (tx.kind === "standard" || !tx.kind) &&
+        !tx.isLegacyDebt &&
+        !tx.billId, // Exclude bill payments to guarantee zero double-counting
+    );
+
+    let cashPurchases = 0;
+    let cashRefunds = 0;
+    let creditPurchases = 0;
+    let creditRefunds = 0;
+
+    for (const tx of txs) {
+      const acc = (s.accounts || []).find(
+        (a) => a.id === (tx.accountId || "acc-default-checking"),
+      );
+      const isCredit = acc ? acc.type === "credit" : false;
+      const absAmt = Math.abs(tx.amount);
+
+      if (tx.amount < 0) {
+        if (isCredit) creditPurchases += absAmt;
+        else cashPurchases += absAmt;
+      } else if (tx.amount > 0) {
+        if (isCredit) creditRefunds += absAmt;
+        else cashRefunds += absAmt;
+      }
+    }
+
+    const netCash = Math.max(0, cashPurchases - cashRefunds);
+    const netCredit = Math.max(0, creditPurchases - creditRefunds);
+    return netCash + netCredit;
+  };
+
+  for (const bg of s.budgets || []) {
+    handledCategories.add(bg.category.toLowerCase());
+    const spentAmount = getCategoryNetSpent(bg.category);
+
+    let intendedAmount: number | undefined;
+    let allocatedAmount: number | undefined;
+    let fundedRemaining: number | undefined;
+    let remainingMonthlyBudget: number | undefined;
+    let isOverspent = false;
+    let overspentAmount = 0;
+    let fundingStatus: AllocationFundingStatus = "unfunded";
+
+    if (isCurrentMonth) {
+      intendedAmount = bg.limit;
+      isOverspent = spentAmount > bg.limit;
+      overspentAmount = isOverspent ? spentAmount - bg.limit : 0;
+      remainingMonthlyBudget = bg.limit - spentAmount;
+      allocatedAmount = bg.limit;
+      fundedRemaining = Math.max(0, bg.limit - spentAmount);
+      fundingStatus = isOverspent
+        ? "overspent"
+        : currentShortfall === 0
+          ? "funded"
+          : "partial";
+    } else if (isFutureMonth) {
+      intendedAmount = bg.limit;
+      allocatedAmount = undefined; // Zero-schema does not support future budget pre-allocation
+      fundedRemaining = undefined;
+      remainingMonthlyBudget = bg.limit;
+      fundingStatus = "unfunded";
+    } else {
+      // Historical month: spending is historical, but limit snapshots are not stored in v5 schema
+      intendedAmount = bg.limit;
+      allocatedAmount = undefined;
+      fundedRemaining = undefined;
+      remainingMonthlyBudget = undefined;
+      fundingStatus = "unavailable";
+    }
+
+    livingExpenses.push({
+      id: `plan-budget-${bg.id}`,
+      name: bg.name || bg.category,
+      type: "budget",
+      category: bg.category,
+      color: bg.color,
+      intendedAmount,
+      allocatedAmount,
+      spentAmount,
+      fundedRemaining,
+      remainingMonthlyBudget,
+      isOverspent,
+      overspentAmount,
+      fundingStatus,
+    });
+  }
+
+  // Check for any unbudgeted category spending in this month to avoid hidden expenses
+  const unbudgetedCategories = new Map<string, number>();
+  for (const tx of s.transactions || []) {
+    if (
+      isLedgerStatus(tx.status) &&
+      tx.date.startsWith(targetMonth) &&
+      (tx.kind === "standard" || !tx.kind) &&
+      !tx.isLegacyDebt &&
+      !tx.billId
+    ) {
+      const catLower = (tx.category || "Uncategorized").toLowerCase();
+      if (!handledCategories.has(catLower)) {
+        if (!unbudgetedCategories.has(catLower)) {
+          unbudgetedCategories.set(catLower, getCategoryNetSpent(tx.category || "Uncategorized"));
+        }
+      }
+    }
+  }
+
+  for (const [catLower, netSpent] of unbudgetedCategories.entries()) {
+    if (netSpent > 0) {
+      const displayName =
+        (s.transactions || []).find(
+          (t) => (t.category || "").toLowerCase() === catLower,
+        )?.category || "Uncategorized";
+
+      livingExpenses.push({
+        id: `plan-unbudgeted-${catLower}`,
+        name: `${displayName} (Unbudgeted)`,
+        type: "budget",
+        category: displayName,
+        color: "#97a0ac",
+        intendedAmount: 0,
+        allocatedAmount: 0,
+        spentAmount: netSpent,
+        fundedRemaining: 0,
+        remainingMonthlyBudget: -netSpent,
+        isOverspent: true,
+        overspentAmount: netSpent,
+        fundingStatus: "overspent",
+      });
+    }
+  }
+
+  // 3. Savings Goals (Pots)
+  const savings: AllocationItem[] = [];
+  for (const p of s.pots || []) {
+    const cumulativeSaved = Math.max(0, p.saved || 0);
+    const cumulativeTarget =
+      p.target && p.target > 0 ? p.target : undefined;
+    const isTargetMet = cumulativeTarget
+      ? cumulativeSaved >= cumulativeTarget
+      : false;
+
+    savings.push({
+      id: `plan-pot-${p.id}`,
+      name: p.name,
+      type: "pot",
+      color: p.color,
+      cumulativeSaved,
+      cumulativeTarget,
+      // Monthly intended, allocated, and spent are undefined for pots to prevent mixing cumulative with monthly
+      intendedAmount: undefined,
+      allocatedAmount: undefined,
+      spentAmount: undefined,
+      fundedRemaining: undefined,
+      fundingStatus: isTargetMet ? "funded" : "partial",
+    });
+  }
+
+  // 4. Summaries & Aggregation Rules
+  const billsSummary: MonthlyPlanGroupSummary = {
+    intendedTotal: bills.reduce((sum, b) => sum + (b.intendedAmount ?? 0), 0),
+    allocatedTotal: bills.reduce((sum, b) => sum + (b.allocatedAmount ?? 0), 0),
+    spentTotal: bills.reduce((sum, b) => sum + (b.spentAmount ?? 0), 0),
+    availableTotal: bills.reduce((sum, b) => sum + (b.fundedRemaining ?? 0), 0),
+  };
+
+  const livingSummary: MonthlyPlanGroupSummary = {
+    intendedTotal: isHistoricalMonth
+      ? undefined
+      : livingExpenses.reduce((sum, l) => sum + (l.intendedAmount ?? 0), 0),
+    allocatedTotal: isCurrentMonth
+      ? livingExpenses.reduce((sum, l) => sum + (l.allocatedAmount ?? 0), 0)
+      : undefined,
+    spentTotal: livingExpenses.reduce((sum, l) => sum + (l.spentAmount ?? 0), 0),
+    availableTotal: isCurrentMonth
+      ? livingExpenses.reduce((sum, l) => sum + (l.fundedRemaining ?? 0), 0)
+      : undefined,
+  };
+
+  // Monthly totals combine bills and living expenses only (pots are separate cumulative balances)
+  const totalMonthlyIntended =
+    billsSummary.intendedTotal! + (livingSummary.intendedTotal ?? 0);
+  const totalMonthlyAllocated =
+    billsSummary.allocatedTotal! + (livingSummary.allocatedTotal ?? 0);
+  const totalMonthlySpent = billsSummary.spentTotal! + livingSummary.spentTotal!;
+  const totalMonthlyAvailable =
+    billsSummary.availableTotal! + (livingSummary.availableTotal ?? 0);
+
+  const totalCumulativeSaved = (s.pots || []).reduce(
+    (sum, p) => sum + Math.max(0, p.saved || 0),
+    0,
+  );
+  const totalSavingsTarget = (s.pots || []).reduce(
+    (sum, p) => sum + (p.target && p.target > 0 ? p.target : 0),
+    0,
+  );
+
+  return {
+    month: targetMonth,
+    isCurrentMonth,
+    isFutureMonth,
+    isHistoricalMonth,
+    currentSafeToSpend,
+    currentShortfall,
+    totalMonthlyIntended,
+    totalMonthlyAllocated,
+    totalMonthlySpent,
+    totalMonthlyAvailable,
+    billsSummary,
+    livingSummary,
+    totalCumulativeSaved,
+    totalSavingsTarget,
+    potsCount: (s.pots || []).length,
+    bills,
+    livingExpenses,
+    savings,
+    historicalAllocationSnapshotsSupported: false,
+    perMonthVariableBudgetLimitsSupported: false,
+    monthlyPotContributionTargetsSupported: false,
+  };
+}
+
 
