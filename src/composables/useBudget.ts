@@ -71,6 +71,9 @@ import {
   updateCreditCardMinimumSettings,
   getMonthlyExpenses,
   getMonthlyIncome,
+  getMonthlyPlan,
+  type MonthlyPlan,
+  type AllocationItem,
   assignCardPaymentReserve as modelAssignCardPaymentReserve,
   releaseCardPaymentReserve as modelReleaseCardPaymentReserve,
   uid,
@@ -115,16 +118,26 @@ import { useToast } from "./useToast.ts";
 
 export type PageName =
   | "Overview"
+  | "Plan"
   | "Accounts"
   | "Transactions"
+  | "Activity"
   | "Budgets"
   | "Pots"
   | "Recurring Bills"
   | "Insights"
   | "Settings";
 
+export const primaryNavItems: [PageName, string][] = [
+  ["Overview", "⌂"],
+  ["Plan", "▤"],
+  ["Accounts", "💳"],
+  ["Transactions", "↕"],
+];
+
 export const navItems: [PageName, string][] = [
   ["Overview", "⌂"],
+  ["Plan", "▤"],
   ["Accounts", "💳"],
   ["Transactions", "↕"],
   ["Budgets", "◔"],
@@ -300,6 +313,8 @@ export const getInitialPage = (): PageName => {
         if (catParam) category.value = catParam;
         if (monthParam) monthFilter.value = monthParam;
       }
+      if (h === "plan") return "Plan";
+      if (h === "activity") return "Transactions";
       if (h === "insights") return "Insights";
       if (h === "transactions") return "Transactions";
       if (h === "accounts") return "Accounts";
@@ -1586,6 +1601,8 @@ export function useBudget() {
       getMikaOutlookExplanation(state.value, topic, now),
     getAccountFreshnessInfo: (now?: string) =>
       getAccountFreshnessInfo(state.value, now),
+    getMonthlyPlan: (m?: string, now?: string) =>
+      getMonthlyPlan(state.value, m, now),
     isMobileMenuOpen,
   };
 }

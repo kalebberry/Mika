@@ -1531,6 +1531,48 @@ function onDateInput() {
         </div>
       </div>
 
+      <!-- Delete Bill trigger in Edit Bill mode -->
+      <div
+        v-if="mode === 'Edit bill'"
+        style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); display: flex; justify-content: flex-end;"
+      >
+        <button
+          type="button"
+          class="text-link danger small"
+          @click="open('Delete bill', selected)"
+        >
+          🗑 Delete bill...
+        </button>
+      </div>
+
+      <!-- Delete Budget trigger in Edit Budget mode -->
+      <div
+        v-if="mode === 'Edit budget'"
+        style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); display: flex; justify-content: flex-end;"
+      >
+        <button
+          type="button"
+          class="text-link danger small"
+          @click="open('Delete budget', selected)"
+        >
+          🗑 Delete category...
+        </button>
+      </div>
+
+      <!-- Delete Pot trigger in Edit Pot mode -->
+      <div
+        v-if="mode === 'Edit pot'"
+        style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); display: flex; justify-content: flex-end;"
+      >
+        <button
+          type="button"
+          class="text-link danger small"
+          @click="open('Delete pot', selected)"
+        >
+          🗑 Delete savings goal...
+        </button>
+      </div>
+
       <p class="form-error" v-if="error" role="alert" aria-live="assertive" tabindex="-1">{{ error }}</p>
 
       <!-- Secondary settlement option for bill payment -->

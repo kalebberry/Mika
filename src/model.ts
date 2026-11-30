@@ -6979,10 +6979,10 @@ export interface MonthlyPlan {
   isHistoricalMonth: boolean;
   currentSafeToSpend: number;
   currentShortfall: number;
-  totalMonthlyIntended: number;
-  totalMonthlyAllocated: number;
+  totalMonthlyIntended?: number;
+  totalMonthlyAllocated?: number;
   totalMonthlySpent: number;
-  totalMonthlyAvailable: number;
+  totalMonthlyAvailable?: number;
   billsSummary: MonthlyPlanGroupSummary;
   livingSummary: MonthlyPlanGroupSummary;
   totalCumulativeSaved: number;
@@ -7309,13 +7309,18 @@ export function getMonthlyPlan(
   };
 
   // Monthly totals combine bills and living expenses only (pots are separate cumulative balances)
-  const totalMonthlyIntended =
-    billsSummary.intendedTotal! + (livingSummary.intendedTotal ?? 0);
-  const totalMonthlyAllocated =
-    billsSummary.allocatedTotal! + (livingSummary.allocatedTotal ?? 0);
+  const totalMonthlyIntended = isHistoricalMonth
+    ? undefined
+    : (billsSummary.intendedTotal ?? 0) + (livingSummary.intendedTotal ?? 0);
+  const totalMonthlyAllocated = isCurrentMonth
+    ? (billsSummary.allocatedTotal ?? 0) + (livingSummary.allocatedTotal ?? 0)
+    : isFutureMonth
+      ? billsSummary.allocatedTotal
+      : undefined;
   const totalMonthlySpent = billsSummary.spentTotal! + livingSummary.spentTotal!;
-  const totalMonthlyAvailable =
-    billsSummary.availableTotal! + (livingSummary.availableTotal ?? 0);
+  const totalMonthlyAvailable = isCurrentMonth
+    ? (billsSummary.availableTotal ?? 0) + (livingSummary.availableTotal ?? 0)
+    : undefined;
 
   const totalCumulativeSaved = (s.pots || []).reduce(
     (sum, p) => sum + Math.max(0, p.saved || 0),

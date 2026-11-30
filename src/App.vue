@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
 import { useBudget } from "./composables/useBudget";
-import { useCompanion } from "./composables/useCompanion";
 
 import AppSidebar from "./components/layout/AppSidebar.vue";
 import AppHeader from "./components/layout/AppHeader.vue";
@@ -9,9 +8,9 @@ import AppFooter from "./components/layout/AppFooter.vue";
 import ToastNotification from "./components/layout/ToastNotification.vue";
 import DemoBanner from "./components/common/DemoBanner.vue";
 import ActionDialog from "./components/common/ActionDialog.vue";
-import MikaCompanion from "./components/companion/MikaCompanion.vue";
 
 import OverviewView from "./components/views/OverviewView.vue";
+import PlanView from "./components/views/PlanView.vue";
 import AccountsView from "./components/views/AccountsView.vue";
 import TransactionsView from "./components/views/TransactionsView.vue";
 import BudgetsView from "./components/views/BudgetsView.vue";
@@ -21,10 +20,8 @@ import InsightsView from "./components/views/InsightsView.vue";
 import SettingsView from "./components/views/SettingsView.vue";
 
 const { page, collapsed, registerModelContext } = useBudget();
-const { checkWebGpu } = useCompanion();
 
 onMounted(() => {
-  checkWebGpu();
   registerModelContext();
 });
 </script>
@@ -38,8 +35,9 @@ onMounted(() => {
       <DemoBanner />
 
       <OverviewView v-if="page === 'Overview'" />
+      <PlanView v-else-if="page === 'Plan'" />
       <AccountsView v-else-if="page === 'Accounts'" />
-      <TransactionsView v-else-if="page === 'Transactions'" />
+      <TransactionsView v-else-if="page === 'Transactions' || page === 'Activity'" />
       <BudgetsView v-else-if="page === 'Budgets'" />
       <PotsView v-else-if="page === 'Pots'" />
       <RecurringBillsView v-else-if="page === 'Recurring Bills'" />
@@ -51,6 +49,5 @@ onMounted(() => {
 
     <ActionDialog />
     <ToastNotification />
-    <MikaCompanion />
   </div>
 </template>

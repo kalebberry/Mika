@@ -1,47 +1,80 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { useBudget } from "../../composables/useBudget";
+import { money } from "../../utils/format";
 import BackupReminderBanner from "../overview/BackupReminderBanner.vue";
 import SetupChecklistCard from "../overview/SetupChecklistCard.vue";
-import SafeToSpendCard from "../overview/SafeToSpendCard.vue";
-import DailyAttentionCard from "../overview/DailyAttentionCard.vue";
-import MoneyOutlookCard from "../overview/MoneyOutlookCard.vue";
-import DailyPaydayCard from "../overview/DailyPaydayCard.vue";
-import QuickActionsCard from "../overview/QuickActionsCard.vue";
+import SafeToSpendHero from "../overview/SafeToSpendHero.vue";
+import ComingUpSection from "../overview/ComingUpSection.vue";
+import MonthlyPlanSection from "../overview/MonthlyPlanSection.vue";
+import SavingsSection from "../overview/SavingsSection.vue";
 import StatGrid from "../overview/StatGrid.vue";
-import MiniBudgetsCard from "../overview/MiniBudgetsCard.vue";
-import MiniBillsCard from "../overview/MiniBillsCard.vue";
-import MiniPotsCard from "../overview/MiniPotsCard.vue";
 import MiniTransactionsCard from "../overview/MiniTransactionsCard.vue";
-import PaydaySummaryCard from "../overview/PaydaySummaryCard.vue";
-import CompanionCard from "../overview/CompanionCard.vue";
 
+const { sum, page } = useBudget();
 const showFinancialDetails = ref(false);
 </script>
 
 <template>
-  <div class="daily-dashboard">
+  <div class="editorial-overview">
     <!-- Proactive backup reminder -->
     <BackupReminderBanner />
 
     <!-- Setup checklist with progress & dismiss/reopen -->
     <SetupChecklistCard />
 
-    <!-- 1. Safe to Spend: Primary number and most prominent element -->
-    <SafeToSpendCard />
+    <!-- Conditional Critical Shortfall Alert (Rendered ONLY during a genuine financial risk) -->
+    <div
+      v-if="sum.shortfall > 0"
+      class="critical-shortfall-banner"
+      role="alert"
+      aria-live="assertive"
+    >
+      <div class="banner-content">
+        <span class="banner-icon" aria-hidden="true">⚠️</span>
+        <div class="banner-text">
+          <strong class="banner-title">Critical Shortfall Detected</strong>
+          <p class="banner-desc">
+            Planned bill reservations exceed current cash by
+            <strong>{{ money(sum.shortfall) }}</strong>. Adjust your commitments or update your payday schedule to protect essential bills.
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="banner-action-btn"
+        @click="page = 'Plan'"
+      >
+        Review Monthly Plan ›
+      </button>
+    </div>
 
-    <!-- 2. What needs attention: Prioritized actionable items & suggested next action -->
-    <DailyAttentionCard />
+    <!-- Koshi v0.2.0 Responsive Editorial Composition (12-Column Grid) -->
+    <section class="kos-composition overview-koshi-composition">
+      <div class="kos-grid" kos-cols="12">
+        <!-- 1. Safe to Spend: 8 columns on desktop -->
+        <div kos-col-span="8" class="koshi-cell cell-safe">
+          <SafeToSpendHero />
+        </div>
 
-    <!-- 3. Money Outlook: Clickable summary with shortcut to Insights -->
-    <MoneyOutlookCard />
+        <!-- 2. Coming up: 4 columns on desktop -->
+        <aside kos-col-span="4" class="koshi-cell cell-upcoming">
+          <ComingUpSection />
+        </aside>
 
-    <!-- 4. Next payday: Date and confirmation/projection distinction -->
-    <DailyPaydayCard />
+        <!-- 3. Monthly Plan: 7 columns on desktop -->
+        <div kos-col-span="7" class="koshi-cell cell-plan">
+          <MonthlyPlanSection />
+        </div>
 
-    <!-- 5. Quick actions: Common daily tasks -->
-    <QuickActionsCard />
+        <!-- 4. Savings: 5 columns on desktop -->
+        <div kos-col-span="5" class="koshi-cell cell-savings">
+          <SavingsSection />
+        </div>
+      </div>
+    </section>
 
-    <!-- 5. Supporting financial details: Secondary, collapsed by default for compact ADHD-friendly view -->
+    <!-- Optional Supporting Financial Details (collapsed by default for calm ADHD-friendly view) -->
     <section
       class="supporting-financial-details"
       aria-labelledby="supporting-details-title"
@@ -60,7 +93,7 @@ const showFinancialDetails = ref(false);
               Supporting Financial Details
             </h2>
             <span class="supporting-details-caption">
-              Accounts, monthly totals, and category breakdown
+              Accounts and recent transaction ledger
             </span>
           </div>
           <span class="supporting-toggle-badge" aria-hidden="true">
@@ -75,22 +108,94 @@ const showFinancialDetails = ref(false);
         class="supporting-details-body"
       >
         <StatGrid />
-
-        <div class="overview-grid">
-          <div class="column">
-            <PaydaySummaryCard />
-            <MiniPotsCard />
-            <MiniTransactionsCard />
-          </div>
-          <div class="column">
-            <MiniBudgetsCard />
-            <MiniBillsCard />
-          </div>
-        </div>
-
-        <!-- Companion mascot card (if enabled in user settings) -->
-        <CompanionCard />
+        <MiniTransactionsCard />
       </div>
     </section>
   </div>
 </template>
+
+<style scoped>
+.editorial-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* Conditional Critical Shortfall Alert */
+.critical-shortfall-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.125rem 1.5rem;
+  background: #fff5f5;
+  border: 1px solid #fca5a5;
+  border-left: 5px solid #dc2626;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 3px rgba(220, 38, 38, 0.08);
+}
+
+.banner-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+}
+
+.banner-icon {
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.banner-title {
+  font-size: 0.9375rem;
+  color: #991b1b;
+}
+
+.banner-desc {
+  font-size: 0.875rem;
+  color: #7f1d1d;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.banner-action-btn {
+  background: #dc2626;
+  color: #ffffff;
+  border: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.banner-action-btn:hover {
+  background: #b91c1c;
+}
+
+/* Koshi Composition Spacing */
+.overview-koshi-composition {
+  width: 100%;
+}
+
+.koshi-cell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+@media (max-width: 48rem) {
+  .critical-shortfall-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+</style>

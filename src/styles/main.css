@@ -4,6 +4,7 @@
 
 /* 1. Vendors */
 @import "./vendors/_fonts.css";
+@import "./vendors/koshi.css";
 
 /* 2. Abstracts (Tokens & Variables) */
 @import "./abstracts/_variables.css";
@@ -32,6 +33,7 @@
 
 /* 6. Pages */
 @import "./pages/_overview.css";
+@import "./pages/_plan.css";
 @import "./pages/_budgets.css";
 @import "./pages/_pots.css";
 @import "./pages/_bills.css";

@@ -12,7 +12,20 @@ const isMoreOpen = ref(false);
 const moreBtnRef = ref<HTMLButtonElement | null>(null);
 const sheetRef = ref<HTMLElement | null>(null);
 
-const secondaryPages: PageName[] = ["Insights", "Pots", "Settings"];
+const primaryPages: { label: PageName; displayLabel: string; icon: string }[] = [
+  { label: "Overview", displayLabel: "Overview", icon: "⌂" },
+  { label: "Plan", displayLabel: "Plan", icon: "▤" },
+  { label: "Accounts", displayLabel: "Accounts", icon: "💳" },
+  { label: "Transactions", displayLabel: "Activity", icon: "↕" },
+];
+
+const secondaryPages: PageName[] = [
+  "Insights",
+  "Settings",
+  "Budgets",
+  "Recurring Bills",
+  "Pots",
+];
 
 const isSecondaryActive = computed(() => secondaryPages.includes(page.value));
 
@@ -20,13 +33,12 @@ const activeSecondaryItem = computed(() => {
   return navItems.find(([label]) => label === page.value);
 });
 
-// Primary items to show in the mobile bottom navigation bar
+// Primary items to show in the mobile bottom navigation bar (4 primary items)
 const mobilePrimaryItems: PageName[] = [
   "Overview",
+  "Plan",
   "Accounts",
   "Transactions",
-  "Budgets",
-  "Recurring Bills",
 ];
 
 function isMobilePrimary(label: PageName): boolean {
@@ -119,22 +131,23 @@ onUnmounted(() => {
     </a>
     <nav aria-label="Main navigation">
       <button
-        v-for="[label, icon] in navItems"
-        :key="label"
+        v-for="item in primaryPages"
+        :key="item.label"
         :class="{
-          active: page === label,
-          'desktop-only-nav': !isMobilePrimary(label),
+          active: page === item.label || (item.label === 'Transactions' && page === 'Transactions'),
         }"
-        @click="selectPage(label)"
-        :aria-current="page === label ? 'page' : undefined"
-        :title="label"
+        @click="selectPage(item.label)"
+        :aria-current="page === item.label ? 'page' : undefined"
+        :title="item.displayLabel"
       >
         <span
           class="nav-icon"
-          :class="{ 'has-svg': label === 'Accounts' || label === 'Insights' }"
+          :class="{
+            'has-svg': item.label === 'Accounts' || item.label === 'Plan' || item.label === 'Transactions',
+          }"
         >
           <svg
-            v-if="label === 'Accounts'"
+            v-if="item.label === 'Accounts'"
             class="sidebar-icon-svg"
             viewBox="0 0 24 24"
             fill="none"
@@ -148,7 +161,7 @@ onUnmounted(() => {
             <line x1="2" y1="10" x2="22" y2="10" />
           </svg>
           <svg
-            v-else-if="label === 'Insights'"
+            v-else-if="item.label === 'Plan'"
             class="sidebar-icon-svg"
             viewBox="0 0 24 24"
             fill="none"
@@ -158,13 +171,28 @@ onUnmounted(() => {
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <line x1="18" y1="20" x2="18" y2="10" />
-            <line x1="12" y1="20" x2="12" y2="4" />
-            <line x1="6" y1="20" x2="6" y2="14" />
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+            <line x1="9" y1="9" x2="15" y2="9" />
+            <line x1="9" y1="13" x2="15" y2="13" />
+            <line x1="9" y1="17" x2="13" y2="17" />
           </svg>
-          <template v-else>{{ icon }}</template>
+          <svg
+            v-else-if="item.label === 'Transactions'"
+            class="sidebar-icon-svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="17 11 12 6 7 11" />
+            <polyline points="17 18 12 13 7 18" />
+          </svg>
+          <template v-else>{{ item.icon }}</template>
         </span>
-        <span class="nav-label">{{ label }}</span>
+        <span class="nav-label">{{ item.displayLabel }}</span>
       </button>
 
       <!-- Mobile More (Overflow) Trigger -->
@@ -179,49 +207,8 @@ onUnmounted(() => {
         :aria-current="isSecondaryActive ? 'page' : undefined"
         title="More destinations"
       >
-        <span
-          class="nav-icon"
-          :class="{
-            'has-svg':
-              isSecondaryActive &&
-              activeSecondaryItem &&
-              activeSecondaryItem[0] === 'Insights',
-          }"
-        >
-          <svg
-            v-if="
-              isSecondaryActive &&
-              activeSecondaryItem &&
-              activeSecondaryItem[0] === 'Insights'
-            "
-            class="sidebar-icon-svg"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <line x1="18" y1="20" x2="18" y2="10" />
-            <line x1="12" y1="20" x2="12" y2="4" />
-            <line x1="6" y1="20" x2="6" y2="14" />
-          </svg>
-          <template v-else>
-            {{
-              isSecondaryActive && activeSecondaryItem
-                ? activeSecondaryItem[1]
-                : "⋯"
-            }}
-          </template>
-        </span>
-        <span class="nav-label">
-          {{
-            isSecondaryActive && activeSecondaryItem
-              ? activeSecondaryItem[0]
-              : "More"
-          }}
-        </span>
+        <span class="nav-icon">⋯</span>
+        <span class="nav-label">More</span>
       </button>
     </nav>
 
@@ -270,7 +257,7 @@ onUnmounted(() => {
             </span>
             <div class="more-item-text">
               <strong>Your Insights</strong>
-              <small>Understand your money at your own pace</small>
+              <small>Spending trends and commitments timeline</small>
             </div>
             <span
               v-if="page === 'Insights'"
@@ -279,24 +266,7 @@ onUnmounted(() => {
               >✓</span
             >
           </button>
-          <button
-            type="button"
-            class="mobile-more-item"
-            :class="{ active: page === 'Pots' }"
-            @click="selectPage('Pots')"
-          >
-            <span class="more-item-icon">▣</span>
-            <div class="more-item-text">
-              <strong>Pots</strong>
-              <small>Savings goals and target amounts</small>
-            </div>
-            <span
-              v-if="page === 'Pots'"
-              class="more-item-check"
-              aria-hidden="true"
-              >✓</span
-            >
-          </button>
+
           <button
             type="button"
             class="mobile-more-item"
@@ -315,11 +285,65 @@ onUnmounted(() => {
               >✓</span
             >
           </button>
+
+          <div class="more-divider" style="margin: 0.5rem 0; border-top: 1px solid #e8e6df;"></div>
+
+          <button
+            type="button"
+            class="mobile-more-item"
+            :class="{ active: page === 'Budgets' }"
+            @click="selectPage('Budgets')"
+          >
+            <span class="more-item-icon">◔</span>
+            <div class="more-item-text">
+              <strong>Legacy Budgets</strong>
+              <small>Previous standalone budgets view</small>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="mobile-more-item"
+            :class="{ active: page === 'Recurring Bills' }"
+            @click="selectPage('Recurring Bills')"
+          >
+            <span class="more-item-icon">▤</span>
+            <div class="more-item-text">
+              <strong>Legacy Bills</strong>
+              <small>Previous standalone bills view</small>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="mobile-more-item"
+            :class="{ active: page === 'Pots' }"
+            @click="selectPage('Pots')"
+          >
+            <span class="more-item-icon">▣</span>
+            <div class="more-item-text">
+              <strong>Legacy Pots</strong>
+              <small>Previous standalone pots view</small>
+            </div>
+          </button>
         </div>
       </div>
     </div>
 
+    <!-- Secondary Navigation & Sidebar Footer -->
     <div class="sidebar-bottom">
+      <button
+        type="button"
+        class="secondary-sidebar-btn"
+        :class="{ active: page === 'Settings' }"
+        @click="selectPage('Settings')"
+        :aria-current="page === 'Settings' ? 'page' : undefined"
+        title="Settings"
+      >
+        <span class="nav-icon">⚙</span>
+        <span class="nav-label">Settings</span>
+      </button>
+
       <div class="local-note" v-if="!collapsed">
         <span class="small-icon">✓</span> A little clarity, every day.
       </div>

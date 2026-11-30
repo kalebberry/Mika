@@ -773,6 +773,27 @@
   gap: 1.5rem;
 }
 
+.overview-grid-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+
+@media (min-width: 64rem) {
+  .overview-grid-layout {
+    grid-template-columns: 1.35fr 1fr;
+    gap: 1.5rem;
+    align-items: start;
+  }
+}
+
+.overview-primary-col,
+.overview-secondary-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
 /* Daily Attention Card */
 .daily-attention-card {
   display: flex;
