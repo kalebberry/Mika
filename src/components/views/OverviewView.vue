@@ -49,27 +49,34 @@ const showFinancialDetails = ref(false);
       </button>
     </div>
 
-    <!-- Koshi v0.2.0 Responsive Editorial Composition (12-Column Grid) -->
-    <section class="kos-composition overview-koshi-composition">
-      <div class="kos-grid" kos-cols="12">
-        <!-- 1. Safe to Spend: 8 columns on desktop -->
-        <div kos-col-span="8" class="koshi-cell cell-safe">
+    <!-- Koshi Responsive Bento Composition (12-Column Grid) -->
+    <section
+      class="kos-composition overview-koshi-composition"
+      kos-collapse="sm"
+    >
+      <div class="kos-grid kos-gap-4 overview-bento-grid" kos-cols="12">
+        <!-- 1. Safe to Spend: top-left focal bento tile (4 cols on desktop) -->
+        <div kos-col-span="4" class="koshi-cell kos-cq cell-safe">
           <SafeToSpendHero />
         </div>
 
-        <!-- 2. Coming up: 4 columns on desktop -->
-        <aside kos-col-span="4" class="koshi-cell cell-upcoming">
+        <!-- 2. Savings Goals: top-center bento tile (4 cols on desktop) -->
+        <div kos-col-span="4" class="koshi-cell kos-cq cell-savings">
+          <SavingsSection />
+        </div>
+
+        <!-- 3. Coming Up: tall right bento column spanning 2 rows (4 cols x 2 rows) -->
+        <aside
+          kos-col-span="4"
+          kos-row-span="2"
+          class="koshi-cell kos-cq cell-upcoming"
+        >
           <ComingUpSection />
         </aside>
 
-        <!-- 3. Monthly Plan: 7 columns on desktop -->
-        <div kos-col-span="7" class="koshi-cell cell-plan">
+        <!-- 4. Monthly Plan: wide bottom-left bento showcase (8 cols on desktop) -->
+        <div kos-col-span="8" class="koshi-cell kos-cq cell-plan">
           <MonthlyPlanSection />
-        </div>
-
-        <!-- 4. Savings: 5 columns on desktop -->
-        <div kos-col-span="5" class="koshi-cell cell-savings">
-          <SavingsSection />
         </div>
       </div>
     </section>
@@ -118,7 +125,7 @@ const showFinancialDetails = ref(false);
 .editorial-overview {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1rem;
 }
 
 /* Conditional Critical Shortfall Alert */
@@ -181,15 +188,48 @@ const showFinancialDetails = ref(false);
   background: #b91c1c;
 }
 
-/* Koshi Composition Spacing */
+/* Koshi Bento Composition */
 .overview-koshi-composition {
-  width: 100%;
+  inline-size: 100%;
+}
+
+.overview-bento-grid {
+  align-items: stretch;
 }
 
 .koshi-cell {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  min-inline-size: 0;
+  block-size: 100%;
+}
+
+/* Intermediate tablet bento tier (above Koshi's 32rem sm collapse, below wide 3-col bento) */
+@container (32rem < inline-size <= 54rem) {
+  .overview-bento-grid > .cell-safe,
+  .overview-bento-grid > .cell-savings {
+    grid-column: span 6;
+    grid-row: auto;
+  }
+
+  .overview-bento-grid > .cell-upcoming,
+  .overview-bento-grid > .cell-plan {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+}
+
+.supporting-financial-details {
+  margin-block-start: 0;
+}
+
+.supporting-details-header {
+  padding-block-start: 0;
+}
+
+.supporting-details-toggle-btn {
+  border-radius: var(--radius-xl, 1rem);
+  padding: 1rem 1.375rem;
 }
 
 @media (max-width: 48rem) {

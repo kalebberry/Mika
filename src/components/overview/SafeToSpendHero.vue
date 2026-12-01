@@ -11,6 +11,10 @@ const dailyRate = computed(() => {
   const d = days.value > 0 ? days.value : 1;
   return Math.floor(sum.value.safe / d);
 });
+
+const totalReserved = computed(() =>
+  Math.max(0, sum.value.balance - sum.value.rawSafe),
+);
 </script>
 
 <template>
@@ -51,6 +55,19 @@ const dailyRate = computed(() => {
       </p>
     </div>
 
+    <!-- Compact Cushion Summary Strip (Balances bento tile density when ledger is collapsed) -->
+    <div v-if="!showBreakdown" class="safe-hero-metrics">
+      <div class="safe-metric-item">
+        <span class="safe-metric-label">Checking cash</span>
+        <strong class="safe-metric-val">{{ money(sum.balance) }}</strong>
+      </div>
+      <div class="safe-metric-divider" aria-hidden="true"></div>
+      <div class="safe-metric-item">
+        <span class="safe-metric-label">Protected</span>
+        <strong class="safe-metric-val">{{ money(totalReserved) }}</strong>
+      </div>
+    </div>
+
     <!-- Progressive Disclosure Calculation Breakdown -->
     <div class="safe-hero-disclosure">
       <button
@@ -80,6 +97,10 @@ const dailyRate = computed(() => {
           <span class="ledger-label">− Reserved for recurring bills</span>
           <strong class="ledger-val negative">{{ money(sum.bills) }}</strong>
         </div>
+        <div class="ledger-row" v-if="sum.budgets > 0">
+          <span class="ledger-label">− Remaining budget allocations</span>
+          <strong class="ledger-val negative">{{ money(sum.budgets) }}</strong>
+        </div>
         <div class="ledger-row" v-if="sum.pots > 0">
           <span class="ledger-label">− Protected in savings pots</span>
           <strong class="ledger-val negative">{{ money(sum.pots) }}</strong>
@@ -106,23 +127,34 @@ const dailyRate = computed(() => {
 .safe-hero {
   display: flex;
   flex-direction: column;
-  padding: 1.5rem 1.75rem;
-  background: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border, #e8e6df);
-  border-radius: 0.625rem;
+  flex: 1;
+  block-size: 100%;
+  padding: 1.375rem 1.5rem;
+  background-color: var(--color-surface, #ffffff);
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--color-teal, #277c78) 6%, var(--color-surface, #ffffff)) 0%,
+    var(--color-surface, #ffffff) 64%
+  );
+  border: 1px solid var(--color-teal-border, #dce8e2);
+  border-radius: var(--radius-xl, 1rem);
+  box-shadow: var(--shadow-card, 0 0.3125rem 1rem rgba(39, 124, 120, 0.04));
   transition: border-color 0.15s ease;
 }
 
 .safe-hero.has-shortfall {
   border-color: #fecaca;
-  background: #fffdfd;
+  background-color: #fffdfd;
+  background-image: linear-gradient(160deg, #fff5f5 0%, #fffdfd 64%);
 }
 
 .safe-hero-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 0.5rem;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-block-end: 0.625rem;
 }
 
 .safe-hero-eyebrow {
@@ -153,13 +185,13 @@ const dailyRate = computed(() => {
 }
 
 .safe-hero-amount {
-  font-size: clamp(2.75rem, 5vw, 3.5rem);
+  font-size: clamp(2rem, 1rem + 6.5cqi, 3.25rem);
   font-weight: 700;
   letter-spacing: -0.035em;
-  line-height: 1.05;
+  line-height: 1.08;
   color: var(--color-primary, #277c78);
   font-variant-numeric: tabular-nums;
-  margin-bottom: 0.5rem;
+  margin-block-end: 0.5rem;
 }
 
 .safe-hero-amount.is-negative {
@@ -167,10 +199,10 @@ const dailyRate = computed(() => {
 }
 
 .safe-hero-context {
-  font-size: 0.9375rem;
+  font-size: 0.9rem;
   color: var(--color-text, #25251f);
   line-height: 1.45;
-  margin-bottom: 1rem;
+  margin-block-end: 1rem;
 }
 
 .safe-hero-context p {
@@ -181,9 +213,47 @@ const dailyRate = computed(() => {
   color: #b91c1c;
 }
 
+.safe-hero-metrics {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  margin-block-end: 1rem;
+  background: color-mix(in srgb, var(--color-teal, #277c78) 5%, var(--color-bg, #f7f6f2));
+  border-radius: var(--radius-md, 0.5rem);
+}
+
+.safe-metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.safe-metric-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--color-muted, #65645c);
+}
+
+.safe-metric-val {
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text, #25251f);
+}
+
+.safe-metric-divider {
+  inline-size: 1px;
+  block-size: 1.75rem;
+  background: var(--color-border, #e8e6df);
+}
+
 .safe-hero-disclosure {
+  margin-block-start: auto;
   border-top: 1px solid var(--color-border, #e8e6df);
-  padding-top: 0.75rem;
+  padding-block-start: 0.75rem;
 }
 
 .disclosure-toggle-btn {

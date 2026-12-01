@@ -141,19 +141,28 @@ const cashBackedAmount = computed(() => {
 .monthly-plan-pane {
   display: flex;
   flex-direction: column;
-  gap: 1.125rem;
-  padding: 1.5rem 1.75rem;
+  flex: 1;
+  block-size: 100%;
+  gap: 1rem;
+  padding: 1.375rem 1.5rem;
   background: var(--color-surface, #ffffff);
   border: 1px solid var(--color-border, #e8e6df);
-  border-radius: 0.625rem;
+  border-radius: var(--radius-xl, 1rem);
+  box-shadow: var(--shadow-card, 0 0.3125rem 1rem rgba(39, 124, 120, 0.04));
 }
 
 .plan-pane-header {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 0.5rem;
   border-bottom: 1px solid var(--color-border, #e8e6df);
-  padding-bottom: 0.625rem;
+  padding-block-end: 0.625rem;
+}
+
+.plan-pane-header .text-link {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .plan-pane-eyebrow {
@@ -181,15 +190,15 @@ const cashBackedAmount = computed(() => {
 
 .segmented-bar-track {
   display: flex;
-  height: 0.5rem;
-  width: 100%;
+  block-size: 0.5rem;
+  inline-size: 100%;
   border-radius: 9999px;
   overflow: hidden;
   background: #edebe4;
 }
 
 .segment-fill {
-  height: 100%;
+  block-size: 100%;
   transition: width 0.3s ease;
 }
 
@@ -203,20 +212,24 @@ const cashBackedAmount = computed(() => {
 
 .segmented-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 1.25rem;
   font-size: 0.75rem;
   color: var(--color-muted, #65645c);
 }
 
-.legend-item {
+.segmented-legend .legend-item {
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.375rem;
+  border-left: none;
+  padding-left: 0;
 }
 
 .legend-dot {
-  width: 0.5rem;
-  height: 0.5rem;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
   border-radius: 50%;
 }
 
@@ -235,12 +248,12 @@ const cashBackedAmount = computed(() => {
   gap: 1.25rem;
   padding: 0.875rem 1rem;
   background: var(--color-bg, #f7f6f2);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md, 0.5rem);
 }
 
 .group-divider {
-  width: 1px;
-  height: 2.5rem;
+  inline-size: 1px;
+  block-size: 2.5rem;
   background: var(--color-border, #e8e6df);
 }
 
@@ -248,12 +261,14 @@ const cashBackedAmount = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  min-inline-size: 0;
 }
 
 .group-col-header {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 0.5rem;
 }
 
 .group-label {
@@ -272,6 +287,8 @@ const cashBackedAmount = computed(() => {
 .group-stat-line {
   display: flex;
   justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
   font-size: 0.75rem;
   color: var(--color-muted, #65645c);
 }
@@ -286,10 +303,11 @@ const cashBackedAmount = computed(() => {
 }
 
 .funding-status-footer {
+  margin-block-start: auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 0.625rem;
+  padding-block-start: 0.625rem;
   border-top: 1px solid var(--color-border, #e8e6df);
   font-size: 0.8125rem;
   flex-wrap: wrap;
@@ -323,7 +341,7 @@ const cashBackedAmount = computed(() => {
   color: #991b1b;
 }
 
-@media (max-width: 36rem) {
+@container kos-cq (max-width: 30rem) {
   .allocation-groups-row {
     grid-template-columns: 1fr;
     gap: 0.75rem;

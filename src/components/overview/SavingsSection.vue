@@ -118,19 +118,28 @@ function getPotPct(saved: number, target: number): number {
 .savings-pane {
   display: flex;
   flex-direction: column;
-  gap: 1.125rem;
-  padding: 1.5rem 1.75rem;
+  flex: 1;
+  block-size: 100%;
+  gap: 1rem;
+  padding: 1.375rem 1.5rem;
   background: var(--color-surface, #ffffff);
   border: 1px solid var(--color-border, #e8e6df);
-  border-radius: 0.625rem;
+  border-radius: var(--radius-xl, 1rem);
+  box-shadow: var(--shadow-card, 0 0.3125rem 1rem rgba(39, 124, 120, 0.04));
 }
 
 .savings-pane-header {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 0.5rem;
   border-bottom: 1px solid var(--color-border, #e8e6df);
-  padding-bottom: 0.625rem;
+  padding-block-end: 0.625rem;
+}
+
+.savings-pane-header .text-link {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .savings-pane-eyebrow {
@@ -156,13 +165,14 @@ function getPotPct(saved: number, target: number): number {
   gap: 0.35rem;
   padding: 0.75rem 0.875rem;
   background: var(--color-bg, #f7f6f2);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md, 0.5rem);
 }
 
 .savings-amount-line {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 0.45rem;
+  flex-wrap: wrap;
 }
 
 .savings-amount-value {
@@ -178,15 +188,15 @@ function getPotPct(saved: number, target: number): number {
 }
 
 .savings-track {
-  width: 100%;
-  height: 0.375rem;
+  inline-size: 100%;
+  block-size: 0.375rem;
   background: #edebe4;
   border-radius: 9999px;
   overflow: hidden;
 }
 
 .savings-track-fill {
-  height: 100%;
+  block-size: 100%;
   background: var(--color-primary, #277c78);
   border-radius: 9999px;
   transition: width 0.3s ease;
@@ -201,6 +211,7 @@ function getPotPct(saved: number, target: number): number {
 .savings-goals-container {
   display: flex;
   flex-direction: column;
+  flex: 1;
 }
 
 .savings-goals-list {
@@ -215,30 +226,32 @@ function getPotPct(saved: number, target: number): number {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  padding: 0.625rem 0;
+  padding: 0.5625rem 0;
   border-bottom: 1px solid #f0eee6;
 }
 
 .goal-item:last-child {
   border-bottom: none;
-  padding-bottom: 0;
+  padding-block-end: 0;
 }
 
 .goal-item-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
 }
 
 .goal-identity {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-inline-size: 0;
 }
 
 .goal-color-dot {
-  width: 0.5rem;
-  height: 0.5rem;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -247,6 +260,9 @@ function getPotPct(saved: number, target: number): number {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--color-text, #25251f);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .goal-saved-val {
@@ -254,6 +270,7 @@ function getPotPct(saved: number, target: number): number {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--color-text, #25251f);
+  flex-shrink: 0;
 }
 
 .goal-progress-row {
@@ -264,14 +281,14 @@ function getPotPct(saved: number, target: number): number {
 
 .goal-bar-track {
   flex: 1;
-  height: 0.25rem;
+  block-size: 0.25rem;
   background: #edebe4;
   border-radius: 9999px;
   overflow: hidden;
 }
 
 .goal-bar-fill {
-  height: 100%;
+  block-size: 100%;
   border-radius: 9999px;
   transition: width 0.3s ease;
 }
@@ -282,7 +299,15 @@ function getPotPct(saved: number, target: number): number {
 }
 
 .empty-savings {
-  padding: 0.875rem;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 0.5rem;
   text-align: center;
+}
+
+.empty-savings p {
+  margin: 0;
 }
 </style>

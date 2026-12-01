@@ -50,6 +50,10 @@ const upcomingBills = computed(() => {
   });
 });
 
+const upcomingTotal = computed(() =>
+  upcomingBills.value.reduce((acc, b) => acc + (b.amount || 0), 0),
+);
+
 function handlePayBill(billId: string, dueDate: string) {
   open("Pay bill", billId, dueDate);
 }
@@ -154,6 +158,15 @@ function handlePayBill(billId: string, dueDate: string) {
         </li>
       </ul>
     </div>
+
+    <!-- Bottom-anchored Bento Footer -->
+    <div v-if="upcomingBills.length > 0" class="coming-up-footer">
+      <span class="coming-up-footer-label">
+        {{ upcomingBills.length }} upcoming
+        {{ upcomingBills.length === 1 ? "commitment" : "commitments" }}
+      </span>
+      <strong class="coming-up-footer-total">{{ money(upcomingTotal) }}</strong>
+    </div>
   </div>
 </template>
 
@@ -161,29 +174,36 @@ function handlePayBill(billId: string, dueDate: string) {
 .coming-up-pane {
   display: flex;
   flex-direction: column;
-  gap: 1.125rem;
-  padding: 1.5rem 1.75rem;
+  flex: 1;
+  block-size: 100%;
+  gap: 1rem;
+  padding: 1.375rem 1.5rem;
   background: var(--color-surface, #ffffff);
   border: 1px solid var(--color-border, #e8e6df);
-  border-radius: 0.625rem;
+  border-radius: var(--radius-xl, 1rem);
+  box-shadow: var(--shadow-card, 0 0.3125rem 1rem rgba(39, 124, 120, 0.04));
 }
 
 .coming-up-header {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 0.5rem;
   border-bottom: 1px solid var(--color-border, #e8e6df);
-  padding-bottom: 0.625rem;
+  padding-block-end: 0.625rem;
+}
+
+.coming-up-header .text-link,
+.payday-settings-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .coming-up-title {
-  font-size: 0.9375rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
   margin: 0;
-  color: var(--color-text, #25251f);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   font-size: 0.75rem;
   color: var(--color-muted, #65645c);
 }
@@ -192,15 +212,18 @@ function handlePayBill(billId: string, dueDate: string) {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
   padding: 0.75rem 0.875rem;
   background: var(--color-bg, #f7f6f2);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md, 0.5rem);
 }
 
 .payday-main {
   display: flex;
   align-items: center;
   gap: 0.625rem;
+  min-inline-size: 0;
 }
 
 .payday-icon {
@@ -210,7 +233,7 @@ function handlePayBill(billId: string, dueDate: string) {
 .payday-info {
   display: flex;
   align-items: baseline;
-  gap: 0.4rem;
+  gap: 0.35rem;
   flex-wrap: wrap;
 }
 
@@ -233,6 +256,7 @@ function handlePayBill(billId: string, dueDate: string) {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
+  flex: 1;
 }
 
 .section-subcaption {
@@ -252,14 +276,24 @@ function handlePayBill(billId: string, dueDate: string) {
   gap: 0.5rem;
 }
 
+/* When Coming Up spans full width on tablet with 2+ bills, flow into a 2-col bento sub-grid */
+@container kos-cq (inline-size > 34rem) {
+  .obligations-list:has(> :nth-child(2)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+}
+
 .obligation-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.5rem 0.625rem;
+  gap: 0.5rem;
+  padding: 0.5625rem 0.75rem;
   background: #fbfbfa;
   border: 1px solid #edebe4;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md, 0.5rem);
   font-size: 0.8125rem;
   transition: border-color 0.15s ease;
 }
@@ -281,21 +315,30 @@ function handlePayBill(billId: string, dueDate: string) {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-width: 0;
+  min-inline-size: 0;
 }
 
 .obligation-dot {
-  width: 0.5rem;
-  height: 0.5rem;
+  inline-size: 0.4375rem;
+  block-size: 0.4375rem;
   border-radius: 50%;
+  background: var(--color-primary, #277c78);
   flex-shrink: 0;
+}
+
+.obligation-item.is-paid .obligation-dot {
+  background: #9ca3af;
+}
+
+.obligation-item.is-shortfall .obligation-dot {
+  background: #dc2626;
 }
 
 .obligation-meta {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
-  min-width: 0;
+  min-inline-size: 0;
 }
 
 .obligation-name {
@@ -366,9 +409,37 @@ function handlePayBill(billId: string, dueDate: string) {
 }
 
 .empty-upcoming {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.875rem;
   background: var(--color-bg, #f7f6f2);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-md, 0.5rem);
   text-align: center;
+}
+
+.empty-upcoming p {
+  margin: 0;
+}
+
+.coming-up-footer {
+  margin-block-start: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block-start: 0.625rem;
+  border-top: 1px solid var(--color-border, #e8e6df);
+  font-size: 0.8125rem;
+}
+
+.coming-up-footer-label {
+  color: var(--color-muted, #65645c);
+}
+
+.coming-up-footer-total {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text, #25251f);
 }
 </style>
